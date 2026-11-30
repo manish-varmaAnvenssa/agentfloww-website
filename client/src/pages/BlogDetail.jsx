@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react'
+import React, { useState, useEffect, useMemo, useRef } from 'react'
 import { useParams, Link, useNavigate } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Helmet } from 'react-helmet-async'
@@ -113,6 +113,8 @@ const BlogDetail = () => {
   const [copied, setCopied] = useState(false)
   const [activeHeadingId, setActiveHeadingId] = useState('key-takeaways')
   const [isMobileTocOpen, setIsMobileTocOpen] = useState(false)
+  const tocAsideRef = useRef(null)
+  const articleRef = useRef(null)
 
   // eBook lead-capture modal state
   const [showEbookModal, setShowEbookModal] = useState(false)
@@ -214,8 +216,8 @@ const BlogDetail = () => {
           }
         }
 
-        // 2. Parse remaining headings for Table of Contents
-        const headingEls = doc.querySelectorAll('h2, h3, h4')
+        // 2. Parse remaining headings for Table of Contents (H2 only)
+        const headingEls = doc.querySelectorAll('h2')
         const items = []
         const usedIds = new Map()
 
@@ -253,7 +255,7 @@ const BlogDetail = () => {
 
         // If FAQ was extracted, ensure it is represented in the Table of Contents in the correct position!
         if (extractedFaqs.length > 0) {
-          const elements = Array.from(doc.body.querySelectorAll('h2, h3, h4, #injected-faq-accordion-root'))
+          const elements = Array.from(doc.body.querySelectorAll('h2, #injected-faq-accordion-root'))
           const orderedItems = []
           elements.forEach(el => {
             if (el.id === 'injected-faq-accordion-root') {
@@ -398,6 +400,22 @@ const BlogDetail = () => {
 
       if (currentId) {
         setActiveHeadingId(currentId)
+      }
+
+      // Sync left sidebar (TOC + CTA) scroll with article reading progress
+      const asideEl = tocAsideRef.current
+      const articleEl = articleRef.current
+      if (asideEl && articleEl) {
+        const maxAsideScroll = asideEl.scrollHeight - asideEl.clientHeight
+        if (maxAsideScroll > 0) {
+          const articleRect = articleEl.getBoundingClientRect()
+          const articleTop = articleRect.top + window.scrollY
+          const articleHeight = articleEl.offsetHeight
+          const startY = Math.max(0, articleTop - 96)
+          const endY = Math.max(startY + 1, articleTop + articleHeight - window.innerHeight + 96)
+          const progress = Math.min(1, Math.max(0, (window.scrollY - startY) / (endY - startY)))
+          asideEl.scrollTop = progress * maxAsideScroll
+        }
       }
     }
 
@@ -807,12 +825,13 @@ const BlogDetail = () => {
   }
 
   // Left-side Minimal Table of Contents Component (Procol Style)
-  const TableOfContents = () => (
+  const renderTableOfContents = () => (
     <div>
       <nav className="space-y-3 text-[13px]">
         {/* Key Takeaways item */}
         <button
           type="button"
+          data-toc-id="key-takeaways"
           onClick={() => scrollToHeading('key-takeaways')}
           className={`w-full text-left transition-colors flex items-start space-x-2 leading-relaxed ${
             activeHeadingId === 'key-takeaways'
@@ -834,6 +853,7 @@ const BlogDetail = () => {
             <button
               key={item.id}
               type="button"
+              data-toc-id={item.id}
               onClick={() => scrollToHeading(item.id)}
               className={`w-full text-left transition-colors block leading-relaxed ${
                 item.level === 3 ? 'pl-4 text-xs' : 'text-[13px]'
@@ -1018,12 +1038,12 @@ const BlogDetail = () => {
         <div className="flex flex-col lg:flex-row items-start gap-8 xl:gap-12">
 
           {/* COLUMN 1 (LEFT): Minimal Table of Contents - Desktop Sticky */}
-          <aside className="hidden lg:block w-56 xl:w-64 shrink-0 lg:sticky lg:top-24 lg:self-start max-h-[calc(100vh-7rem)] overflow-y-auto">
-            <TableOfContents />
+          <aside ref={tocAsideRef} className="hidden lg:block w-56 xl:w-64 shrink-0 lg:sticky lg:top-24 lg:self-start max-h-[calc(100vh-7rem)] overflow-y-auto pr-2">
+            {renderTableOfContents()}
           </aside>
 
           {/* COLUMN 2 (CENTER): Wider Blog Content Body */}
-          <article className="w-full flex-1 min-w-0 max-w-4xl mx-auto">
+          <article ref={articleRef} className="w-full flex-1 min-w-0 max-w-4xl mx-auto">
             {/* Mobile Table of Contents Accordion */}
             {headings.length > 0 && (
               <div className="lg:hidden mb-8 border border-blue-100 rounded-2xl bg-blue-50/40 p-4">
